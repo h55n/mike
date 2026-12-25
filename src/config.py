@@ -11,7 +11,19 @@ import tempfile
 
 logger = logging.getLogger("mike.config")
 
-CONFIG_PATH = pathlib.Path.home() / "AppData" / "Local" / "Mike" / "config.json"
+def default_config_path() -> pathlib.Path:
+    """%LOCALAPPDATA%/Mike/config.json, as the module docstring promises.
+
+    LOCALAPPDATA is the Windows location and can be redirected (roaming profiles,
+    a non-default drive), so read it instead of assuming the home-directory layout.
+    """
+    base = os.environ.get("LOCALAPPDATA")
+    if base:
+        return pathlib.Path(base) / "Mike" / "config.json"
+    return pathlib.Path.home() / "AppData" / "Local" / "Mike" / "config.json"
+
+
+CONFIG_PATH = default_config_path()
 
 DEFAULTS = {
     "groq_api_key": "",
