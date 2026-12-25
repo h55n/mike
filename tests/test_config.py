@@ -41,3 +41,25 @@ class ConfigSaveTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestConfigPath(unittest.TestCase):
+    def test_localappdata_is_honoured(self):
+        import importlib
+        import os
+        import src.config as config_module
+
+        previous = os.environ.get("LOCALAPPDATA")
+        try:
+            os.environ["LOCALAPPDATA"] = "/tmp/redirected-local"
+            reloaded = importlib.reload(config_module)
+            self.assertEqual(
+                str(reloaded.CONFIG_PATH),
+                "/tmp/redirected-local/Mike/config.json",
+            )
+        finally:
+            if previous is None:
+                os.environ.pop("LOCALAPPDATA", None)
+            else:
+                os.environ["LOCALAPPDATA"] = previous
+            importlib.reload(config_module)
