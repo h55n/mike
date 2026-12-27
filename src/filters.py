@@ -65,6 +65,67 @@ AMBIENT_NOISE_PHRASES = [
     r"^\s*i\s*$",
 ]
 
+# ─── Non-speech annotations ──────────────────────────────────────────────────
+# Whisper writes a sound it did not hear as words in brackets: '(laughs)',
+# '[Music]', '(coughing)'. Only a group made up of these words is an annotation;
+# anything else in brackets is the user's own words and is kept.
+
+NON_SPEECH_WORDS = {
+    "music",
+    "laughter",
+    "laugh",
+    "laughs",
+    "laughing",
+    "applause",
+    "clapping",
+    "claps",
+    "cheering",
+    "cheers",
+    "chuckles",
+    "chuckling",
+    "humming",
+    "silence",
+    "silent",
+    "pause",
+    "noise",
+    "static",
+    "inaudible",
+    "unintelligible",
+    "indistinct",
+    "blank_audio",
+    "blank",
+    "audio",
+    "cough",
+    "coughs",
+    "coughing",
+    "sigh",
+    "sighs",
+    "sighing",
+    "sneezes",
+    "sneezing",
+    "breathing",
+    "gasp",
+    "gasps",
+    "beep",
+    "beeping",
+    "ringing",
+    "chatter",
+    "background",
+    "birds",
+    "chirping",
+    "wind",
+    "rain",
+    "thunder",
+    "clears",
+    "throat",
+    "speaking",
+    "foreign",
+}
+
+# A bracket pair with nothing nested inside it.
+_GROUP = re.compile(r"[\[\(]([^\[\]\(\)]*)[\]\)]")
+
+
 # ─── Prompt trigger patterns ─────────────────────────────────────────────────
 
 PROMPT_TRIGGERS = [
@@ -206,6 +267,8 @@ class TextFilter:
         if (
             len(words) == 1
             and len(words[0]) <= 2
+            # A number is something the user said on purpose: '42', '$5'.
+            and not any(character.isdigit() for character in words[0])
             and words[0].lower()
             not in {
                 "hi",
@@ -270,11 +333,25 @@ class TextFilter:
         for pattern in SENTENCE_START_FILLERS:
             text = re.sub(pattern, "", text, flags=re.IGNORECASE)
 
-        # Remove Whisper artifact tags like [Music], [Silence], etc.
-        text = re.sub(r"\[.*?\]", "", text)
-        text = re.sub(r"\(.*?\)", "", text)
+        # Remove Whisper artifact tags like [Music], [Silence], etc. A group that
+        # holds the user's own words stays: '(415) 555-0132' is a phone number.
+        text = self._strip_non_speech_groups(text)
 
         return text
+
+    def _strip_non_speech_groups(self, text: str) -> str:
+        """Drop a bracketed group only when every word in it names a sound."""
+
+        def _drop_if_sound(match: re.Match) -> str:
+            inner = match.group(1).strip().lower()
+            if not inner:
+                return ""
+            words = re.findall(r"[a-z_]+", inner)
+            if words and all(word in NON_SPEECH_WORDS for word in words):
+                return ""
+            return match.group(0)
+
+        return _GROUP.sub(_drop_if_sound, text)
 
     def _remove_repeated_words(self, text: str) -> str:
         """Fix 'I I want' → 'I want', 'the the' → 'the'."""
